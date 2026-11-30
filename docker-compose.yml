@@ -90,7 +90,9 @@ services:
       - TZ=Asia/Jerusalem
       - TIMEZONE=Asia/Jerusalem
       - LOG_LEVEL=${LOG_LEVEL:-info}
-      - LOG_FORMAT=json
+      # Plain text: JSON fields from this image clash with the app log
+      # field types in the log store, so JSON lines get dropped there.
+      - LOG_FORMAT=text
 
       - DEFAULT_BACKUP_BEGIN=0 3 * * *
       - DEFAULT_CLEANUP_TIME=10080
@@ -114,6 +116,13 @@ services:
       - DB01_USER=root
       - DB01_PASS=${DB_PASSWORD}
       - DB01_NAME=ALL
+
+      # --- Heartbeat (dead-man switch, independent of log shipping) ---
+      # Set HC_PING_URL in the stack env to a healthchecks.io-style ping URL.
+      # Runs after each database backup: "<url>" on success, "<url>/fail" on failure.
+      # Empty HC_PING_URL = no-op.
+      - HC_PING_URL=${HC_PING_URL:-}
+      - DB01_POST_COMMAND=[ -z "$$HC_PING_URL" ] || [ "$$DBB_ACTION" != backup ] || { u="$$HC_PING_URL"; [ "$$DBB_STATUS" = ok ] || u="$$u/fail"; wget -q -T 15 -O /dev/null "$$u" 2>/dev/null || curl -fsS -m 15 -o /dev/null "$$u"; }
 
 volumes:
   mysql_data:
